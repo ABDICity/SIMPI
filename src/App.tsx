@@ -25,6 +25,7 @@ import { FamilyDirectoryModule } from './components/FamilyDirectoryModule';
 import { SecurityApiModule } from './components/SecurityApiModule';
 import { EmergencyChatWidget } from './components/EmergencyChatWidget';
 import { NewRegistrationModal } from './components/NewRegistrationModal';
+import { simpiApi } from './services/simpiApi';
 
 export default function App() {
   const [data, setData] = useState<SimpiDataSnapshot | null>(null);
@@ -66,9 +67,7 @@ export default function App() {
 
   const fetchSnapshot = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/snapshot');
-      if (!res.ok) throw new Error('Gagal memuat data operasional SIMPI.');
-      const snapshot = (await res.json()) as SimpiDataSnapshot;
+      const snapshot = await simpiApi.getSnapshot();
       setData(snapshot);
       setError(null);
     } catch (err) {
@@ -98,15 +97,9 @@ export default function App() {
     plotId: string,
     payload: { familyContact: string; deceasedName: string; paymentMethod: FinancialTransaction['paymentMethod'] }
   ) => {
-    const res = await fetch(`/api/v1/plots/${plotId}/reserve`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      await fetchSnapshot();
-      showToast('Kavling makam GIS berhasil dipesan & notifikasi WhatsApp terkirim.');
-    }
+    await simpiApi.reservePlot(plotId, payload);
+    await fetchSnapshot();
+    showToast('Kavling makam GIS berhasil dipesan & notifikasi WhatsApp terkirim.');
   };
 
   const handleCreateCase = async (
@@ -115,15 +108,9 @@ export default function App() {
       currencyPaid?: CurrencyCode;
     }
   ) => {
-    const res = await fetch('/api/v1/cases', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      await fetchSnapshot();
-      showToast('Registrasi jenazah tersimpan & notifikasi keluarga otomatis terkirim.');
-    }
+    await simpiApi.createCase(payload);
+    await fetchSnapshot();
+    showToast('Registrasi jenazah tersimpan & notifikasi keluarga otomatis terkirim.');
   };
 
   const handleAdvanceStage = async (
@@ -131,101 +118,53 @@ export default function App() {
     nextStage: RitualStage,
     notifyChannel: NotificationLog['channel'] = 'WhatsApp'
   ) => {
-    const res = await fetch(`/api/v1/cases/${caseId}/stage`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ stage: nextStage, notifyChannel }),
-    });
-    if (res.ok) {
-      await fetchSnapshot();
-      showToast(`Tahap prosesi diperbarui & notifikasi ${notifyChannel} terkirim ke wali keluarga.`);
-    }
+    await simpiApi.advanceStage(caseId, nextStage, notifyChannel);
+    await fetchSnapshot();
+    showToast(`Tahap prosesi diperbarui & notifikasi ${notifyChannel} terkirim ke wali keluarga.`);
   };
 
   const handleRestock = async (itemId: string, quantity: number) => {
-    const res = await fetch(`/api/v1/inventory/${itemId}/restock`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ quantity }),
-    });
-    if (res.ok) {
-      await fetchSnapshot();
-      showToast(`Pengadaan +${quantity} unit berhasil dicatat di inventaris & buku kas.`);
-    }
+    await simpiApi.restockInventory(itemId, quantity);
+    await fetchSnapshot();
+    showToast(`Pengadaan +${quantity} unit berhasil dicatat di inventaris & buku kas.`);
   };
 
   const handleCreateTransaction = async (payload: Partial<FinancialTransaction>) => {
-    const res = await fetch('/api/v1/transactions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      await fetchSnapshot();
-      showToast('Pembayaran digital terverifikasi & tercatat di laporan keuangan.');
-    }
+    await simpiApi.createTransaction(payload);
+    await fetchSnapshot();
+    showToast('Pembayaran digital terverifikasi & tercatat di laporan keuangan.');
   };
 
   const handleSendNotification = async (payload: Partial<NotificationLog>) => {
-    const res = await fetch('/api/v1/notifications', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      await fetchSnapshot();
-      showToast(`Notifikasi ${payload.channel || 'WhatsApp'} berhasil dikirim.`);
-    }
+    await simpiApi.sendNotification(payload);
+    await fetchSnapshot();
+    showToast(`Notifikasi ${payload.channel || 'WhatsApp'} berhasil dikirim.`);
   };
 
   const handleToggleUserSecurity = async (
     userId: string,
     patch: { twoFactorEnabled?: boolean; biometricEnrolled?: boolean }
   ) => {
-    const res = await fetch(`/api/v1/users/${userId}/security`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
-    });
-    if (res.ok) {
-      await fetchSnapshot();
-      showToast('Konfigurasi keamanan akun staf diperbarui.');
-    }
+    await simpiApi.toggleUserSecurity(userId, patch);
+    await fetchSnapshot();
+    showToast('Konfigurasi keamanan akun staf diperbarui.');
   };
 
   const handleCreateApiKey = async (name: string, scope: string) => {
-    const res = await fetch('/api/v1/api-keys', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, scope }),
-    });
-    if (res.ok) {
-      await fetchSnapshot();
-      showToast('Kunci API interoperabilitas baru berhasil diterbitkan.');
-    }
+    await simpiApi.createApiKey(name, scope);
+    await fetchSnapshot();
+    showToast('Kunci API interoperabilitas baru berhasil diterbitkan.');
   };
 
   const handleSendChat = async (text: string, urgent?: boolean) => {
-    const res = await fetch('/api/v1/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, senderName: 'Keluarga / Petugas', urgent }),
-    });
-    if (res.ok) {
-      await fetchSnapshot();
-    }
+    await simpiApi.sendChat(text, urgent);
+    await fetchSnapshot();
   };
 
   const handleUpdateKpiTargets = async (next: Omit<KpiTargets, 'updatedAt'>) => {
-    const res = await fetch('/api/v1/kpi-targets', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(next),
-    });
-    if (res.ok) {
-      await fetchSnapshot();
-      showToast('Target KPI bulanan berhasil disimpan & grafik perbandingan diperbarui.');
-    }
+    await simpiApi.updateKpiTargets(next);
+    await fetchSnapshot();
+    showToast('Target KPI bulanan berhasil disimpan & grafik perbandingan diperbarui.');
   };
 
   const handleCreateReminder = async (payload: {
@@ -239,47 +178,27 @@ export default function App() {
     message: string;
     autoRepeat: boolean;
   }) => {
-    const res = await fetch('/api/v1/reminders', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      await fetchSnapshot();
-      showToast('Auto-Reminder WhatsApp berhasil dijadwalkan.');
-    }
+    await simpiApi.createReminder(payload);
+    await fetchSnapshot();
+    showToast('Auto-Reminder WhatsApp berhasil dijadwalkan.');
   };
 
   const handleAutoGenerateReminders = async (caseId: string) => {
-    const res = await fetch('/api/v1/reminders/auto-generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ caseId }),
-    });
-    if (res.ok) {
-      await fetchSnapshot();
-      showToast('Rangkaian pengingat WhatsApp otomatis untuk tahap tersisa telah dibuat.');
-    }
+    await simpiApi.autoGenerateReminders(caseId);
+    await fetchSnapshot();
+    showToast('Rangkaian pengingat WhatsApp otomatis untuk tahap tersisa telah dibuat.');
   };
 
   const handleDispatchReminder = async (reminderId: string) => {
-    const res = await fetch(`/api/v1/reminders/${reminderId}/dispatch`, {
-      method: 'POST',
-    });
-    if (res.ok) {
-      await fetchSnapshot();
-      showToast('Pengingat WhatsApp berhasil dikirim ke penerima & tercatat di log.');
-    }
+    await simpiApi.dispatchReminder(reminderId);
+    await fetchSnapshot();
+    showToast('Pengingat WhatsApp berhasil dikirim ke penerima & tercatat di log.');
   };
 
   const handleCancelReminder = async (reminderId: string) => {
-    const res = await fetch(`/api/v1/reminders/${reminderId}/cancel`, {
-      method: 'PATCH',
-    });
-    if (res.ok) {
-      await fetchSnapshot();
-      showToast('Jadwal pengingat WhatsApp dibatalkan.');
-    }
+    await simpiApi.cancelReminder(reminderId);
+    await fetchSnapshot();
+    showToast('Jadwal pengingat WhatsApp dibatalkan.');
   };
 
   const handleAuditExport = async (payload: {
@@ -291,14 +210,8 @@ export default function App() {
   }) => {
     showToast(`Laporan ${payload.format} (${payload.module}) berhasil diunduh · Audit ID ${payload.reportId}`);
     try {
-      const res = await fetch('/api/v1/audit/export', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        await fetchSnapshot();
-      }
+      await simpiApi.recordAuditExport(payload);
+      await fetchSnapshot();
     } catch {
       // Non-blocking audit telemetry
     }

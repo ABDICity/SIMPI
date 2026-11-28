@@ -8,6 +8,7 @@ import {
   PlotStatus,
 } from '../types/simpi';
 import { formatCurrency } from '../utils/formatters';
+import { simpiApi } from '../services/simpiApi';
 
 interface NewRegistrationModalProps {
   open: boolean;
@@ -56,18 +57,13 @@ export const NewRegistrationModal: React.FC<NewRegistrationModalProps> = ({
 
   const handleNikCheck = async () => {
     try {
-      const res = await fetch('/api/v1/dukcapil/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nik }),
-      });
-      const json = await res.json();
+      const json = await simpiApi.verifyDukcapilNik(nik);
       if (json.verified) {
         setNikStatus('Data Kependudukan Terverifikasi SIAK');
-        if (!deceasedName) setDeceasedName(json.fullName);
-        if (!address) setAddress(json.address);
+        if (!deceasedName && json.fullName) setDeceasedName(json.fullName);
+        if (!address && json.address) setAddress(json.address);
       } else {
-        setNikStatus(json.message);
+        setNikStatus(json.message || 'NIK tidak valid');
       }
     } catch {
       setNikStatus('Gagal memverifikasi NIK');

@@ -28,6 +28,7 @@ import {
 } from '../utils/formatters';
 import { ExportMenuButton } from './ExportMenuButton';
 import { LeafletPlotMap } from './LeafletPlotMap';
+import { simpiApi } from '../services/simpiApi';
 
 interface AuditExportPayload {
   module: string;
@@ -91,12 +92,7 @@ export const BurialGisModule: React.FC<BurialGisModuleProps> = ({
     setNikLoading(true);
     setNikResult(null);
     try {
-      const res = await fetch('/api/v1/dukcapil/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nik: nikInput }),
-      });
-      const json = await res.json();
+      const json = await simpiApi.verifyDukcapilNik(nikInput);
       setNikResult(json);
     } catch {
       setNikResult({ verified: false, message: 'Gagal terhubung ke layanan verifikasi kependudukan.' });

@@ -19,6 +19,7 @@ import {
   ThemeMode,
   UserRole,
 } from '../types/simpi';
+import { simpiApi } from '../services/simpiApi';
 
 interface SecurityApiModuleProps {
   users: SystemUser[];
@@ -83,8 +84,7 @@ export const SecurityApiModule: React.FC<SecurityApiModuleProps> = ({
   const handleRunApiEndpoint = async (endpoint: string) => {
     setApiTesting(true);
     try {
-      const res = await fetch(endpoint);
-      const json = await res.json();
+      const json = await simpiApi.querySandboxEndpoint(endpoint);
       setApiResponse(JSON.stringify(json, null, 2));
     } catch (err) {
       setApiResponse(String(err));
