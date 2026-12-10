@@ -11,10 +11,15 @@ import {
   RitualStage,
   SimpiDataSnapshot,
   UserRole,
+  WaqfContribution,
+  WaqfMaintenanceAllocation,
+  TakziyahRequest,
+  TakziyahSavedDraft,
 } from '../types/simpi';
 import {
   createDefaultKpiTargets,
   createDefaultReminders,
+  createDefaultWaqfData,
   createSeedSnapshot,
 } from '../data/seedSnapshot';
 
@@ -78,6 +83,13 @@ function readLocalDb(): SimpiDataSnapshot {
       }
       if (!parsed.reminders) {
         parsed.reminders = createDefaultReminders();
+        dirty = true;
+      }
+      if (!parsed.waqfPrograms || !parsed.waqfContributions || !parsed.waqfAllocations) {
+        const waqfData = createDefaultWaqfData();
+        parsed.waqfPrograms = parsed.waqfPrograms || waqfData.waqfPrograms;
+        parsed.waqfContributions = parsed.waqfContributions || waqfData.waqfContributions;
+        parsed.waqfAllocations = parsed.waqfAllocations || waqfData.waqfAllocations;
         dirty = true;
       }
       // Run client-side due reminder dispatch when operating in static Edge mode
@@ -157,6 +169,12 @@ export const simpiApi = {
       const remote = result.data;
       if (!remote.kpiTargets) remote.kpiTargets = createDefaultKpiTargets();
       if (!remote.reminders) remote.reminders = createDefaultReminders();
+      if (!remote.waqfPrograms || !remote.waqfContributions || !remote.waqfAllocations) {
+        const waqfData = createDefaultWaqfData();
+        remote.waqfPrograms = remote.waqfPrograms || waqfData.waqfPrograms;
+        remote.waqfContributions = remote.waqfContributions || waqfData.waqfContributions;
+        remote.waqfAllocations = remote.waqfAllocations || waqfData.waqfAllocations;
+      }
       writeLocalDb(remote);
       return remote;
     }
@@ -711,9 +729,176 @@ export const simpiApi = {
     writeLocalDb(db);
   },
 
+  async contributeWaqf(payload: {
+    programId: string;
+    donorName: string;
+    donorType: WaqfContribution['donorType'];
+    isAnonymous: boolean;
+    dedicatedTo?: string;
+    paymentMethod: FinancialTransaction['paymentMethod'];
+    currencyPaid: CurrencyCode;
+    amountIdr: number;
+    donorPhone?: string;
+  }): Promise<void> {
+    const remote = await tryJsonFetch('/api/v1/waqf/contribute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (remote && !isStatelessMemoryBackend) return;
+
+    const db = readLocalDb();
+    const program = db.waqfPrograms.find((p) => p.id === payload.programId) || db.waqfPrograms[0];
+    if (!program) return;
+
+    const amountIdr = Math.max(0, Number(payload.amountIdr) || 0);
+    if (amountIdr <= 0) return;
+
+    const id = `WCF-2026-${Math.floor(200 + Math.random() * 799)}`;
+    const certNo = `AIW-SIMPI-2026-${id.slice(-4)}`;
+    const displayDonor = payload.isAnonymous
+      ? 'Hamba Allah (Wakif Anonim)'
+      : payload.donorName?.trim() || 'Wakif Dermawan';
+
+    const contribution: WaqfContribution = {
+      id,
+      date: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      programId: program.id,
+      programTitle: program.title,
+      donorName: displayDonor,
+      donorType: payload.donorType,
+      isAnonymous: payload.isAnonymous,
+      dedicatedTo: payload.dedicatedTo?.trim() || undefined,
+      paymentMethod: payload.paymentMethod,
+      currencyPaid: payload.currencyPaid,
+      amountIdr,
+      certificateNo: certNo,
+      status: 'TERVERIFIKASI',
+    };
+
+    db.waqfContributions.unshift(contribution);
+    program.collectedAmountIdr += amountIdr;
+    if (program.collectedAmountIdr >= program.targetAmountIdr) {
+      program.status = 'Tercapai';
+    }
+
+    db.transactions.unshift({
+      id: `TRX-2026-${Math.floor(940 + Math.random() * 59)}`,
+      date: contribution.date,
+      type: 'PEMASUKAN',
+      category: 'Wakaf & Donasi Pemeliharaan',
+      description: `${contribution.donorType} · ${program.code} (${displayDonor})`,
+      referenceId: contribution.id,
+      paymentMethod: contribution.paymentMethod,
+      amountIdr,
+      status: 'TERVERIFIKASI',
+      currencyPaid: contribution.currencyPaid,
+    });
+
+    if (payload.donorPhone?.trim()) {
+      db.notifications.unshift({
+        id: `NTF-${Date.now().toString().slice(-4)}`,
+        timestamp: 'Baru saja',
+        channel: 'WhatsApp',
+        recipient: displayDonor,
+        recipientPhone: payload.donorPhone.trim(),
+        caseRef: certNo,
+        message: `Jazakumullahu khairan. Akta Ikrar Wakaf/Donasi (${certNo}) untuk ${program.title} sebesar Rp ${amountIdr.toLocaleString('id-ID')} telah terverifikasi.`,
+        status: 'Terkirim',
+      });
+    }
+
+    pushLocalAudit(db, 'Nadia Kusuma, S.E.', 'TREASURER', `Verifikasi ${contribution.donorType} ${certNo}`, contribution.id);
+    writeLocalDb(db);
+  },
+
+  async allocateWaqfMaintenance(payload: {
+    programId: string;
+    zone: string;
+    activity: string;
+    vendorOrTeam: string;
+    amountIdr: number;
+    status: WaqfMaintenanceAllocation['status'];
+  }): Promise<void> {
+    const remote = await tryJsonFetch('/api/v1/waqf/allocate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (remote && !isStatelessMemoryBackend) return;
+
+    const db = readLocalDb();
+    const program = db.waqfPrograms.find((p) => p.id === payload.programId) || db.waqfPrograms[0];
+    if (!program) return;
+
+    const amountIdr = Math.max(0, Number(payload.amountIdr) || 0);
+    if (amountIdr <= 0) return;
+
+    const allocation: WaqfMaintenanceAllocation = {
+      id: `WAL-2026-${Math.floor(10 + Math.random() * 89)}`,
+      date: new Date().toISOString().slice(0, 10),
+      programId: program.id,
+      programTitle: program.title,
+      zone: payload.zone || 'Blok A–D (Seluruh Area)',
+      activity: payload.activity.trim(),
+      vendorOrTeam: payload.vendorOrTeam.trim(),
+      amountIdr,
+      status: payload.status,
+    };
+
+    db.waqfAllocations.unshift(allocation);
+    program.disbursedAmountIdr += amountIdr;
+
+    db.transactions.unshift({
+      id: `TRX-2026-${Math.floor(940 + Math.random() * 59)}`,
+      date: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      type: 'PENGELUARAN',
+      category: 'Penyaluran Dana Wakaf Pemeliharaan',
+      description: `${allocation.zone}: ${allocation.activity}`,
+      referenceId: allocation.id,
+      paymentMethod: 'Transfer Bank',
+      amountIdr,
+      status: 'TERVERIFIKASI',
+      currencyPaid: 'IDR',
+    });
+
+    pushLocalAudit(db, 'Ir. Ahmad Fauzan, M.M.', 'TREASURER', `Penyaluran Dana Wakaf ${program.code} → ${allocation.zone}`, allocation.id);
+    writeLocalDb(db);
+  },
+
+  async generateTakziyahDraft(payload: TakziyahRequest): Promise<TakziyahSavedDraft> {
+    const res = await fetch(`${API_BASE}/api/v1/ai/takziyah`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      throw new Error(
+        'Endpoint AI server-side tidak mengembalikan JSON. Pastikan server Express/Worker aktif.'
+      );
+    }
+
+    const json = (await res.json()) as { draft?: TakziyahSavedDraft; error?: string };
+    if (!res.ok || !json.draft) {
+      throw new Error(json.error || 'Gagal menyusun naskah AI Takziyah.');
+    }
+
+    const db = readLocalDb();
+    if (!db.takziyahDrafts) db.takziyahDrafts = [];
+    if (!db.takziyahDrafts.some((d) => d.id === json.draft!.id)) {
+      db.takziyahDrafts.unshift(json.draft);
+      if (db.takziyahDrafts.length > 20) db.takziyahDrafts.pop();
+      writeLocalDb(db);
+    }
+
+    return json.draft;
+  },
+
   async recordAuditExport(payload: {
     module: string;
-    format: 'PDF' | 'CSV';
+    format: 'PDF' | 'CSV' | 'EXCEL';
     reportId: string;
     recordCount: number;
     filters: string;

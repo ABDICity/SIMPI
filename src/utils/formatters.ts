@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import * as XLSX from 'xlsx';
 import { CurrencyCode } from '../types/simpi';
 
 const FX_RATES_FROM_IDR: Record<CurrencyCode, number> = {
@@ -60,7 +61,7 @@ function computeChecksum(seed: string): string {
 }
 
 export function buildAuditMetadata(params: {
-  moduleCode: 'FIN' | 'INV' | 'BRG' | 'FNR' | 'EXEC';
+  moduleCode: 'FIN' | 'INV' | 'BRG' | 'FNR' | 'EXEC' | 'SDG' | 'WQF' | 'TAK';
   moduleName: string;
   reportTitle: string;
   appliedFilters: string;
@@ -145,6 +146,50 @@ export function downloadCsv(
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+export function downloadExcelSheet(
+  filename: string,
+  sheetName: string,
+  headers: string[],
+  rows: (string | number)[][],
+  metadata?: ExportAuditMetadata
+): void {
+  const aoa: (string | number)[][] = [];
+  if (metadata) {
+    aoa.push(
+      ['SIMPI AUDIT & TRANSPARENCY EXPORT', metadata.reportTitle],
+      ['Report ID', metadata.reportId],
+      ['Modul', metadata.module],
+      ['Waktu Ekspor (ISO-8601)', metadata.generatedAtIso],
+      ['Waktu Ekspor (WIB)', metadata.generatedAtLocal],
+      ['Operator / Auditor', metadata.exportedBy],
+      ['Filter Aktif', metadata.appliedFilters],
+      ['Jumlah Baris', metadata.recordCount],
+      ...(metadata.currency ? [['Mata Uang Pelaporan', metadata.currency]] : []),
+      ['Integritas & Checksum', `AES-256-GCM / ${metadata.integrityChecksum}`],
+      []
+    );
+  }
+  aoa.push(headers, ...rows);
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const colCount = Math.max(headers.length, 2);
+  ws['!cols'] = Array.from({ length: colCount }, (_, colIdx) => {
+    let maxLen = 14;
+    aoa.forEach((row) => {
+      const cell = row[colIdx];
+      if (cell !== undefined && cell !== null) {
+        maxLen = Math.min(48, Math.max(maxLen, String(cell).length + 3));
+      }
+    });
+    return { wch: maxLen };
+  });
+
+  const wb = XLSX.utils.book_new();
+  const safeSheetName = sheetName.slice(0, 31).replace(/[\\/?*[\]]/g, '-');
+  XLSX.utils.book_append_sheet(wb, ws, safeSheetName || 'Laporan');
+  XLSX.writeFile(wb, filename);
 }
 
 export interface PdfReportOptions {

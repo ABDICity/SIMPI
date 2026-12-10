@@ -12,7 +12,11 @@ import {
   RitualReminder,
   RitualStage,
   SimpiDataSnapshot,
+  TakziyahRequest,
+  TakziyahSavedDraft,
   ThemeMode,
+  WaqfContribution,
+  WaqfMaintenanceAllocation,
 } from './types/simpi';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -21,10 +25,14 @@ import { BurialGisModule } from './components/BurialGisModule';
 import { FuneralRitualModule } from './components/FuneralRitualModule';
 import { InventoryModule } from './components/InventoryModule';
 import { FinanceModule } from './components/FinanceModule';
+import { WaqfDonationModule } from './components/WaqfDonationModule';
+import { TakziyahAssistantModule } from './components/TakziyahAssistantModule';
 import { FamilyDirectoryModule } from './components/FamilyDirectoryModule';
+import { SdgsFrameworkModule } from './components/SdgsFrameworkModule';
 import { SecurityApiModule } from './components/SecurityApiModule';
 import { EmergencyChatWidget } from './components/EmergencyChatWidget';
 import { NewRegistrationModal } from './components/NewRegistrationModal';
+import { AiwVerificationModal } from './components/AiwVerificationModal';
 import { simpiApi } from './services/simpiApi';
 
 export default function App() {
@@ -43,6 +51,28 @@ export default function App() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [newCaseModalOpen, setNewCaseModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [qrVerifyParams, setQrVerifyParams] = useState<{
+    certNo: string;
+    sig: string | null;
+  } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const sp = new URLSearchParams(window.location.search);
+    const certNo = sp.get('verify_aiw');
+    if (!certNo) return null;
+    return { certNo, sig: sp.get('sig') };
+  });
+  const [scannedPlotCode, setScannedPlotCode] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('scan_plot');
+  });
+
+  useEffect(() => {
+    if (qrVerifyParams) {
+      setActiveSection('waqf');
+    } else if (scannedPlotCode) {
+      setActiveSection('gis');
+    }
+  }, [qrVerifyParams, scannedPlotCode]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -201,9 +231,47 @@ export default function App() {
     showToast('Jadwal pengingat WhatsApp dibatalkan.');
   };
 
+  const handleContributeWaqf = async (payload: {
+    programId: string;
+    donorName: string;
+    donorType: WaqfContribution['donorType'];
+    isAnonymous: boolean;
+    dedicatedTo?: string;
+    paymentMethod: FinancialTransaction['paymentMethod'];
+    currencyPaid: CurrencyCode;
+    amountIdr: number;
+    donorPhone?: string;
+  }) => {
+    await simpiApi.contributeWaqf(payload);
+    await fetchSnapshot();
+    showToast('Kontribusi wakaf terverifikasi, Akta AIW diterbitkan & masuk buku kas.');
+  };
+
+  const handleAllocateWaqf = async (payload: {
+    programId: string;
+    zone: string;
+    activity: string;
+    vendorOrTeam: string;
+    amountIdr: number;
+    status: WaqfMaintenanceAllocation['status'];
+  }) => {
+    await simpiApi.allocateWaqfMaintenance(payload);
+    await fetchSnapshot();
+    showToast('Penyaluran pemeliharaan jangka panjang tercatat & saldo dana abadi diperbarui.');
+  };
+
+  const handleGenerateTakziyah = async (
+    payload: TakziyahRequest
+  ): Promise<TakziyahSavedDraft> => {
+    const draft = await simpiApi.generateTakziyahDraft(payload);
+    await fetchSnapshot();
+    showToast(`Naskah "${draft.docType}" untuk ${draft.deceasedName} berhasil disusun & disimpan.`);
+    return draft;
+  };
+
   const handleAuditExport = async (payload: {
     module: string;
-    format: 'PDF' | 'CSV';
+    format: 'PDF' | 'CSV' | 'EXCEL';
     reportId: string;
     recordCount: number;
     filters: string;
@@ -290,6 +358,7 @@ export default function App() {
               onNavigate={setActiveSection}
               onAdvanceStage={(id, stage) => handleAdvanceStage(id, stage)}
               onUpdateKpiTargets={handleUpdateKpiTargets}
+              onAuditExport={handleAuditExport}
             />
           )}
 
@@ -298,6 +367,15 @@ export default function App() {
               plots={data.plots}
               currency={currency}
               searchQuery={searchQuery}
+              scannedPlotCode={scannedPlotCode}
+              onClearScannedPlot={() => {
+                setScannedPlotCode(null);
+                if (typeof window !== 'undefined' && window.location.search.includes('scan_plot')) {
+                  const url = new URL(window.location.href);
+                  url.searchParams.delete('scan_plot');
+                  window.history.replaceState({}, '', url.pathname + url.search);
+                }
+              }}
               onReservePlot={handleReservePlot}
               onAuditExport={handleAuditExport}
             />
@@ -338,6 +416,30 @@ export default function App() {
             />
           )}
 
+          {activeSection === 'waqf' && (
+            <WaqfDonationModule
+              programs={data.waqfPrograms || []}
+              contributions={data.waqfContributions || []}
+              allocations={data.waqfAllocations || []}
+              currency={currency}
+              searchQuery={searchQuery}
+              onContribute={handleContributeWaqf}
+              onAllocate={handleAllocateWaqf}
+              onAuditExport={handleAuditExport}
+            />
+          )}
+
+          {activeSection === 'takziyah' && (
+            <TakziyahAssistantModule
+              cases={data.cases}
+              drafts={data.takziyahDrafts || []}
+              language={language}
+              onGenerateDraft={handleGenerateTakziyah}
+              onSendWhatsApp={handleSendNotification}
+              onAuditExport={handleAuditExport}
+            />
+          )}
+
           {activeSection === 'directory' && (
             <FamilyDirectoryModule
               cases={data.cases}
@@ -347,8 +449,19 @@ export default function App() {
             />
           )}
 
+          {activeSection === 'sdgs' && (
+            <SdgsFrameworkModule
+              data={data}
+              currency={currency}
+              onNavigate={setActiveSection}
+              onAuditExport={handleAuditExport}
+            />
+          )}
+
           {activeSection === 'security' && (
             <SecurityApiModule
+              data={data}
+              currency={currency}
               users={data.users}
               auditLogs={data.auditLogs}
               apiKeys={data.apiKeys}
@@ -361,6 +474,7 @@ export default function App() {
               onChangeDensity={setDensity}
               onToggleUserSecurity={handleToggleUserSecurity}
               onCreateApiKey={handleCreateApiKey}
+              onAuditExport={handleAuditExport}
             />
           )}
         </main>
@@ -422,6 +536,41 @@ export default function App() {
       <EmergencyChatWidget
         messages={data.chatMessages}
         onSendMessage={handleSendChat}
+      />
+
+      <AiwVerificationModal
+        open={Boolean(qrVerifyParams)}
+        onClose={() => {
+          setQrVerifyParams(null);
+          if (typeof window !== 'undefined' && window.location.search.includes('verify_aiw')) {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('verify_aiw');
+            url.searchParams.delete('sig');
+            window.history.replaceState({}, '', url.pathname + url.search);
+          }
+        }}
+        contribution={
+          qrVerifyParams
+            ? (data.waqfContributions || []).find(
+                (c) => c.certificateNo.toLowerCase() === qrVerifyParams.certNo.toLowerCase()
+              ) || null
+            : null
+        }
+        program={
+          qrVerifyParams
+            ? (data.waqfPrograms || []).find(
+                (p) =>
+                  p.id ===
+                  (data.waqfContributions || []).find(
+                    (c) => c.certificateNo.toLowerCase() === qrVerifyParams.certNo.toLowerCase()
+                  )?.programId
+              )
+            : undefined
+        }
+        currency={currency}
+        scannedCertNo={qrVerifyParams?.certNo || null}
+        scannedSignature={qrVerifyParams?.sig || null}
+        onDownloaded={handleAuditExport}
       />
     </div>
   );

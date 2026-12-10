@@ -50,7 +50,10 @@ export const TopBar: React.FC<TopBarProps> = ({
     funeral: t.nav.funeral,
     inventory: t.nav.inventory,
     finance: t.nav.finance,
+    waqf: t.nav.waqf,
+    takziyah: t.nav.takziyah,
     directory: t.nav.directory,
+    sdgs: t.nav.sdgs,
     security: t.nav.security,
   };
 

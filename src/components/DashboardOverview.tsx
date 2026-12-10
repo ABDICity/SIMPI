@@ -1,12 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  Download,
-  FileText,
   ArrowUpRight,
   CheckCircle2,
   Clock,
   MapPin,
   MessageSquare,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   CurrencyCode,
@@ -18,11 +17,19 @@ import {
   SimpiDataSnapshot,
 } from '../types/simpi';
 import { TRANSLATIONS } from '../i18n/translations';
-import { downloadCsv, downloadPdfReport, formatCurrency } from '../utils/formatters';
+import {
+  buildAuditMetadata,
+  downloadCsv,
+  downloadExcelSheet,
+  downloadPdfReport,
+  formatCurrency,
+} from '../utils/formatters';
 import { MonthlyAnalyticsCharts } from './MonthlyAnalyticsCharts';
 import { KpiTargetComparison } from './KpiTargetComparison';
 import { KpiHealthSection } from './KpiHealthSection';
 import { BurialCalendarSection } from './BurialCalendarSection';
+import { ExportMenuButton } from './ExportMenuButton';
+import { ComprehensiveAuditExportModal } from './ComprehensiveAuditExportModal';
 
 interface DashboardOverviewProps {
   data: SimpiDataSnapshot;
@@ -32,6 +39,13 @@ interface DashboardOverviewProps {
   onNavigate: (section: NavSection) => void;
   onAdvanceStage: (caseId: string, nextStage: RitualStage) => Promise<void>;
   onUpdateKpiTargets: (next: Omit<KpiTargets, 'updatedAt'>) => Promise<void>;
+  onAuditExport?: (payload: {
+    module: string;
+    format: 'PDF' | 'CSV' | 'EXCEL';
+    reportId: string;
+    recordCount: number;
+    filters: string;
+  }) => void;
 }
 
 const STAGE_ORDER: RitualStage[] = [
@@ -60,8 +74,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   onNavigate,
   onAdvanceStage,
   onUpdateKpiTargets,
+  onAuditExport,
 }) => {
   const t = TRANSLATIONS[language];
+  const [auditModalOpen, setAuditModalOpen] = useState(false);
 
   const availablePlots = data.plots.filter((p) => p.status === PlotStatus.AVAILABLE).length;
   const totalPlots = data.plots.length;
@@ -101,11 +117,22 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     );
   });
 
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  const appliedFilters = `Mata Uang: ${currency}${searchQuery.trim() ? ` · Pencarian: "${searchQuery.trim()}"` : ''}`;
+
   const handleExportSummaryCsv = () => {
+    const metadata = buildAuditMetadata({
+      moduleCode: 'EXEC',
+      moduleName: 'Dasbor Eksekutif SIMPI',
+      reportTitle: 'Laporan Ringkasan Eksekutif Operasional SIMPI',
+      appliedFilters,
+      recordCount: filteredCases.length,
+      currency,
+    });
     downloadCsv(
-      `simpi-laporan-eksekutif-${new Date().toISOString().slice(0, 10)}.csv`,
+      `simpi-laporan-eksekutif-${dateStamp}.csv`,
       ['No Registrasi', 'Nama Almarhum', 'NIK', 'Kavling GIS', 'Tahap Ritual', 'Status Pembayaran', 'Total Biaya (IDR)'],
-      data.cases.map((c) => [
+      filteredCases.map((c) => [
         c.registrationNo,
         c.deceasedName,
         c.nik,
@@ -113,15 +140,66 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         STAGE_LABELS[c.stage],
         c.paymentStatus,
         c.totalFeeIdr,
-      ])
+      ]),
+      metadata
     );
+    onAuditExport?.({
+      module: 'Dasbor Eksekutif',
+      format: 'CSV',
+      reportId: metadata.reportId,
+      recordCount: filteredCases.length,
+      filters: appliedFilters,
+    });
+  };
+
+  const handleExportSummaryExcel = () => {
+    const metadata = buildAuditMetadata({
+      moduleCode: 'EXEC',
+      moduleName: 'Dasbor Eksekutif SIMPI',
+      reportTitle: 'Laporan Excel Ringkasan Eksekutif Operasional SIMPI',
+      appliedFilters,
+      recordCount: filteredCases.length,
+      currency,
+    });
+    downloadExcelSheet(
+      `simpi-laporan-eksekutif-${dateStamp}.xlsx`,
+      'Ringkasan Eksekutif',
+      ['No Registrasi', 'Nama Almarhum', 'NIK', 'Kavling GIS', 'Tahap Ritual', 'Status Pembayaran', 'Biaya Dasar (IDR)', `Total Biaya (${currency})`],
+      filteredCases.map((c) => [
+        c.registrationNo,
+        c.deceasedName,
+        c.nik,
+        c.plotCode || '-',
+        STAGE_LABELS[c.stage],
+        c.paymentStatus,
+        c.totalFeeIdr,
+        formatCurrency(c.totalFeeIdr, currency),
+      ]),
+      metadata
+    );
+    onAuditExport?.({
+      module: 'Dasbor Eksekutif',
+      format: 'EXCEL',
+      reportId: metadata.reportId,
+      recordCount: filteredCases.length,
+      filters: appliedFilters,
+    });
   };
 
   const handleExportSummaryPdf = () => {
+    const metadata = buildAuditMetadata({
+      moduleCode: 'EXEC',
+      moduleName: 'Dasbor Eksekutif SIMPI',
+      reportTitle: 'Laporan Ringkasan Eksekutif Operasional SIMPI',
+      appliedFilters,
+      recordCount: filteredCases.length,
+      currency,
+    });
     downloadPdfReport({
-      filename: `simpi-laporan-eksekutif-${new Date().toISOString().slice(0, 10)}.pdf`,
+      filename: `simpi-laporan-eksekutif-${dateStamp}.pdf`,
       title: 'Laporan Ringkasan Eksekutif Operasional SIMPI',
       subtitle: `Rekapitulasi ketersediaan kavling GIS, prosesi pemulasaran, dan pendapatan (${currency})`,
+      metadata,
       summaryRows: [
         { label: 'Kavling Tersedia', value: `${availablePlots} / ${totalPlots}` },
         { label: 'Prosesi Aktif', value: `${activeCases.length} Kasus` },
@@ -138,6 +216,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         formatCurrency(c.totalFeeIdr, currency),
       ]),
     });
+    onAuditExport?.({
+      module: 'Dasbor Eksekutif',
+      format: 'PDF',
+      reportId: metadata.reportId,
+      recordCount: filteredCases.length,
+      filters: appliedFilters,
+    });
   };
 
   return (
@@ -151,22 +236,22 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             {t.dashboard.subtitle}
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0 no-print">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 no-print">
+          <ExportMenuButton
+            label="Ekspor Cepat"
+            recordCount={filteredCases.length}
+            appliedFilters={appliedFilters}
+            onExportPdf={handleExportSummaryPdf}
+            onExportExcel={handleExportSummaryExcel}
+            onExportCsv={handleExportSummaryCsv}
+          />
           <button
             type="button"
-            onClick={handleExportSummaryCsv}
-            className="h-9 px-3.5 inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            onClick={() => setAuditModalOpen(true)}
+            className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Download className="h-3.5 w-3.5" />
-            <span>{t.actions.exportCsv}</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleExportSummaryPdf}
-            className="h-9 px-3.5 inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <FileText className="h-3.5 w-3.5" />
-            <span>{t.actions.exportPdf}</span>
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>Laporan Audit Komprehensif</span>
           </button>
         </div>
       </div>
@@ -508,6 +593,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           </table>
         </div>
       </div>
+      <ComprehensiveAuditExportModal
+        open={auditModalOpen}
+        onClose={() => setAuditModalOpen(false)}
+        data={data}
+        currency={currency}
+        onAuditExport={onAuditExport}
+      />
     </div>
   );
 };

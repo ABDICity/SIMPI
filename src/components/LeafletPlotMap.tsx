@@ -6,17 +6,22 @@ import {
   Crosshair,
   Layers,
   Maximize2,
+  Navigation,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { CemeteryPlot, CurrencyCode, PlotStatus } from '../types/simpi';
 import { formatCurrency } from '../utils/formatters';
+import { PlotNavigationRoute } from '../utils/plotNavigation';
 
 interface LeafletPlotMapProps {
   plots: CemeteryPlot[];
   allPlots: CemeteryPlot[];
   selectedPlot: CemeteryPlot | null;
   currency: CurrencyCode;
+  activeRoute?: PlotNavigationRoute | null;
+  onClearRoute?: () => void;
   onSelectPlot: (plot: CemeteryPlot) => void;
 }
 
@@ -153,12 +158,15 @@ export const LeafletPlotMap: React.FC<LeafletPlotMapProps> = ({
   allPlots,
   selectedPlot,
   currency,
+  activeRoute,
+  onClearRoute,
   onSelectPlot,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const baseLayerRef = useRef<L.Layer | null>(null);
   const vectorGroupRef = useRef<L.LayerGroup | null>(null);
+  const routeGroupRef = useRef<L.LayerGroup | null>(null);
   const rectByPlotIdRef = useRef<Map<string, L.Rectangle>>(new Map());
 
   const [baseLayer, setBaseLayer] = useState<BaseMapLayer>('osm');
@@ -181,8 +189,10 @@ export const LeafletPlotMap: React.FC<LeafletPlotMapProps> = ({
     });
 
     const vectorGroup = L.layerGroup().addTo(map);
+    const routeGroup = L.layerGroup().addTo(map);
     mapRef.current = map;
     vectorGroupRef.current = vectorGroup;
+    routeGroupRef.current = routeGroup;
 
     map.on('zoomend', () => {
       setZoomLevel(map.getZoom());
@@ -198,6 +208,7 @@ export const LeafletPlotMap: React.FC<LeafletPlotMapProps> = ({
       map.remove();
       mapRef.current = null;
       vectorGroupRef.current = null;
+      routeGroupRef.current = null;
       baseLayerRef.current = null;
     };
   }, []);
@@ -381,6 +392,52 @@ export const LeafletPlotMap: React.FC<LeafletPlotMapProps> = ({
     });
   }, [plots, allPlots, selectedPlot, currency, baseLayer, showQiblaVector, zoomLevel]);
 
+  // Render active shortest-path pedestrian route when present
+  useEffect(() => {
+    const map = mapRef.current;
+    const routeGroup = routeGroupRef.current;
+    if (!map || !routeGroup) return;
+
+    routeGroup.clearLayers();
+    if (!activeRoute || activeRoute.waypoints.length < 2) return;
+
+    // White high-contrast casing underneath dashed sky-blue walkway route
+    L.polyline(activeRoute.waypoints, {
+      color: '#ffffff',
+      weight: 6.5,
+      opacity: 0.9,
+      interactive: false,
+    }).addTo(routeGroup);
+
+    const routeLine = L.polyline(activeRoute.waypoints, {
+      color: '#0284c7',
+      weight: 3.5,
+      dashArray: '8 6',
+      opacity: 1,
+      interactive: false,
+    });
+    routeLine.addTo(routeGroup);
+
+    const startPoint = activeRoute.waypoints[0];
+    const originMarker = L.circleMarker(startPoint, {
+      radius: 7,
+      color: '#ffffff',
+      weight: 2.5,
+      fillColor: '#0284c7',
+      fillOpacity: 1,
+    });
+    originMarker.bindTooltip(`Mulai: ${activeRoute.originLabel}`, {
+      permanent: true,
+      direction: 'top',
+      offset: [0, -8],
+      className: 'simpi-qibla-label',
+    });
+    originMarker.addTo(routeGroup);
+
+    const routeBounds = L.latLngBounds(activeRoute.waypoints);
+    map.fitBounds(routeBounds.pad(0.22), { animate: true, maxZoom: 19 });
+  }, [activeRoute]);
+
   // Fit bounds on initial mount or when filtered plot list narrows significantly
   const handleFitAll = () => {
     const map = mapRef.current;
@@ -511,6 +568,33 @@ export const LeafletPlotMap: React.FC<LeafletPlotMapProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Active Shortest-Path Navigation Banner */}
+      {activeRoute && (
+        <div className="px-5 py-2.5 bg-sky-50/90 dark:bg-sky-950/50 border-b border-sky-200 dark:border-sky-900/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-sky-900 dark:text-sky-200">
+            <Navigation className="h-4 w-4 text-sky-700 dark:text-sky-400 shrink-0" />
+            <span className="font-semibold">
+              Rute Terpendek → Kavling {activeRoute.targetPlot.code}
+            </span>
+            <span className="text-sky-700 dark:text-sky-300">
+              dari {activeRoute.originLabel} ·{' '}
+              <strong className="font-mono tabular-nums">{activeRoute.distanceMeters} m</strong>{' '}
+              (±{activeRoute.estimatedMinutes} menit jalan kaki · {activeRoute.compassDirection})
+            </span>
+          </div>
+          {onClearRoute && (
+            <button
+              type="button"
+              onClick={onClearRoute}
+              className="h-7 px-2.5 rounded-md border border-sky-300 dark:border-sky-800 bg-white dark:bg-slate-900 text-[11px] font-semibold text-sky-800 dark:text-sky-300 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <X className="h-3 w-3" />
+              <span>Hapus Rute</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Isolated Stacking Context so Leaflet panes never bleed over modals */}
       <div className="relative isolate z-0 w-full h-[460px] bg-slate-100 dark:bg-slate-950">

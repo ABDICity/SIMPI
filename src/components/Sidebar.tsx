@@ -5,8 +5,11 @@ import {
   HeartHandshake,
   Package,
   Wallet,
+  Landmark,
+  BookOpen,
   Users,
   ShieldCheck,
+  Globe,
   X,
   Lock,
 } from 'lucide-react';
@@ -43,9 +46,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'dashboard', label: t.nav.dashboard, icon: LayoutDashboard },
     { id: 'gis', label: t.nav.gis, icon: MapPin },
     { id: 'funeral', label: t.nav.funeral, icon: HeartHandshake, count: activeCasesCount },
+    { id: 'takziyah', label: t.nav.takziyah, icon: BookOpen },
     { id: 'inventory', label: t.nav.inventory, icon: Package, count: lowStockCount },
     { id: 'finance', label: t.nav.finance, icon: Wallet },
+    { id: 'waqf', label: t.nav.waqf, icon: Landmark },
     { id: 'directory', label: t.nav.directory, icon: Users },
+    { id: 'sdgs', label: t.nav.sdgs, icon: Globe },
     { id: 'security', label: t.nav.security, icon: ShieldCheck },
   ];
 

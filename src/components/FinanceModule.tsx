@@ -13,6 +13,7 @@ import {
 import {
   buildAuditMetadata,
   downloadCsv,
+  downloadExcelSheet,
   downloadPdfReport,
   formatCurrency,
 } from '../utils/formatters';
@@ -20,7 +21,7 @@ import { ExportMenuButton } from './ExportMenuButton';
 
 interface AuditExportPayload {
   module: string;
-  format: 'PDF' | 'CSV';
+  format: 'PDF' | 'CSV' | 'EXCEL';
   reportId: string;
   recordCount: number;
   filters: string;
@@ -211,6 +212,73 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({
     });
   };
 
+  const handleExportExcel = () => {
+    const metadata = buildAuditMetadata({
+      moduleCode: 'FIN',
+      moduleName: 'Manajemen Keuangan & Pembayaran',
+      reportTitle: `Laporan Excel ${tabLabel}`,
+      appliedFilters,
+      recordCount: activeRecordCount,
+      currency,
+    });
+
+    if (activeTab === 'pnl') {
+      downloadExcelSheet(
+        `simpi-laba-rugi-${dateStamp}.xlsx`,
+        'Laba Rugi',
+        ['Pos Laporan Laba Rugi', `Nominal (${currency})`, 'Stempel Waktu Audit'],
+        [
+          ['Pendapatan Layanan Pemulasaran & Kavling Makam', formatCurrency(totalIncomeIdr, currency), metadata.generatedAtIso],
+          ['Beban Pengadaan Kain Kafan, Nisan & Perlengkapan', `-${formatCurrency(13650000, currency)}`, metadata.generatedAtIso],
+          ['Insentif Tim Pemulasaran & Perawatan Lahan', `-${formatCurrency(Math.max(0, totalExpenseIdr - 13650000), currency)}`, metadata.generatedAtIso],
+          ['Surplus Operasional & Dana Pemeliharaan Abadi', formatCurrency(netSurplusIdr, currency), metadata.generatedAtIso],
+        ],
+        metadata
+      );
+    } else if (activeTab === 'balance') {
+      downloadExcelSheet(
+        `simpi-neraca-${dateStamp}.xlsx`,
+        'Neraca Aset & Wakaf',
+        ['Pos Neraca Aset & Wakaf', `Nilai (${currency})`, 'Stempel Waktu Audit'],
+        [
+          ['Kas & Rekening Bank Syariah Terverifikasi', formatCurrency(185400000 + netSurplusIdr, currency), metadata.generatedAtIso],
+          ['Nilai Persediaan Perlengkapan Pemakaman & Pemulasaran', formatCurrency(56450000, currency), metadata.generatedAtIso],
+          ['Aset Armada Ambulans & Peralatan Stainless', formatCurrency(1420000000, currency), metadata.generatedAtIso],
+          ['Total Ekuitas & Aset Wakaf Produktif', formatCurrency(1661850000 + netSurplusIdr, currency), metadata.generatedAtIso],
+        ],
+        metadata
+      );
+    } else {
+      downloadExcelSheet(
+        `simpi-laporan-keuangan-${dateStamp}.xlsx`,
+        'Buku Kas Transaksi',
+        ['ID Transaksi', 'Tanggal Transaksi', 'Jenis', 'Kategori', 'Deskripsi', 'Referensi', 'Metode', 'Mata Uang Bayar', 'Nominal Dasar (IDR)', `Nominal (${currency})`, 'Status'],
+        transactions.map((t) => [
+          t.id,
+          t.date,
+          t.type,
+          t.category,
+          t.description,
+          t.referenceId,
+          t.paymentMethod,
+          t.currencyPaid,
+          t.amountIdr,
+          formatCurrency(t.amountIdr, currency),
+          t.status,
+        ]),
+        metadata
+      );
+    }
+
+    onAuditExport?.({
+      module: 'Keuangan',
+      format: 'EXCEL',
+      reportId: metadata.reportId,
+      recordCount: activeRecordCount,
+      filters: appliedFilters,
+    });
+  };
+
   const handlePaySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
@@ -261,6 +329,7 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({
             recordCount={activeRecordCount}
             appliedFilters={appliedFilters}
             onExportPdf={handleExportPdf}
+            onExportExcel={handleExportExcel}
             onExportCsv={handleExportCsv}
           />
 

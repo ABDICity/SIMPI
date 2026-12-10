@@ -4,6 +4,7 @@ import { CurrencyCode, InventoryItem } from '../types/simpi';
 import {
   buildAuditMetadata,
   downloadCsv,
+  downloadExcelSheet,
   downloadPdfReport,
   formatCurrency,
 } from '../utils/formatters';
@@ -11,7 +12,7 @@ import { ExportMenuButton } from './ExportMenuButton';
 
 interface AuditExportPayload {
   module: string;
-  format: 'PDF' | 'CSV';
+  format: 'PDF' | 'CSV' | 'EXCEL';
   reportId: string;
   recordCount: number;
   filters: string;
@@ -134,6 +135,44 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
     });
   };
 
+  const handleExportExcel = () => {
+    const metadata = buildAuditMetadata({
+      moduleCode: 'INV',
+      moduleName: 'Manajemen Inventaris & Pengadaan',
+      reportTitle: 'Laporan Excel Persediaan Perlengkapan SIMPI',
+      appliedFilters,
+      recordCount: filtered.length,
+      currency,
+    });
+
+    downloadExcelSheet(
+      `simpi-laporan-inventaris-${dateStamp}.xlsx`,
+      'Persediaan & Stok',
+      ['SKU', 'Nama Perlengkapan', 'Kategori', 'Pemasok', 'Stok Saat Ini', 'Ambang Minimum', 'Satuan', 'Status', `Biaya Satuan (${currency})`, 'Restok Terakhir'],
+      filtered.map((item) => [
+        item.sku,
+        item.name,
+        item.category,
+        item.supplier,
+        item.stock,
+        item.minThreshold,
+        item.unit,
+        item.stock <= item.minThreshold ? 'Stok Menipis' : 'Aman',
+        item.unitCostIdr > 0 ? formatCurrency(item.unitCostIdr, currency) : 'Aset Tetap',
+        item.lastRestocked,
+      ]),
+      metadata
+    );
+
+    onAuditExport?.({
+      module: 'Inventaris',
+      format: 'EXCEL',
+      reportId: metadata.reportId,
+      recordCount: filtered.length,
+      filters: appliedFilters,
+    });
+  };
+
   const handleOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!restockTarget) return;
@@ -164,6 +203,7 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
             recordCount={filtered.length}
             appliedFilters={appliedFilters}
             onExportPdf={handleExportPdf}
+            onExportExcel={handleExportExcel}
             onExportCsv={handleExportCsv}
           />
 

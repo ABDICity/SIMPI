@@ -11,6 +11,9 @@ import {
   RitualStage,
   SimpiDataSnapshot,
   UserRole,
+  WaqfContribution,
+  WaqfMaintenanceAllocation,
+  WaqfProgram,
 } from '../types/simpi';
 
 export function generateInitialPlots(): CemeteryPlot[] {
@@ -180,6 +183,198 @@ export function createDefaultReminders(): RitualReminder[] {
       sentAt: '2026-11-19 08:15 WIB',
     },
   ];
+}
+
+export function createDefaultWaqfData(): {
+  waqfPrograms: WaqfProgram[];
+  waqfContributions: WaqfContribution[];
+  waqfAllocations: WaqfMaintenanceAllocation[];
+} {
+  const waqfPrograms: WaqfProgram[] = [
+    {
+      id: 'WQF-01',
+      code: 'WQF-ABADI-01',
+      title: 'Dana Abadi Perawatan Taman & Kebersihan Makam Blok A–D',
+      category: 'Pemeliharaan Abadi',
+      description:
+        'Pembiayaan rutin pemotongan rumput, perawatan nisan, pembersihan jalur peziarah, serta pengendalian drainase seluruh zona pemakaman.',
+      targetAmountIdr: 500000000,
+      collectedAmountIdr: 348500000,
+      disbursedAmountIdr: 84200000,
+      endowmentHorizonYears: 25,
+      beneficiaryScope: 'Seluruh Kavling Blok A–D (48+ Kavling Aktif)',
+      status: 'Prioritas',
+    },
+    {
+      id: 'WQF-02',
+      code: 'WQF-LAHAN-02',
+      title: 'Wakaf Lahan & Perluasan Kavling Umat (Blok D)',
+      category: 'Wakaf Lahan Umat',
+      description:
+        'Pengadaan dan penyiapan lahan wakaf berkelanjutan bagi warga mustahik dan keluarga prasejahtera dengan tata letak sederhana sesuai sunnah.',
+      targetAmountIdr: 750000000,
+      collectedAmountIdr: 512000000,
+      disbursedAmountIdr: 215000000,
+      endowmentHorizonYears: 50,
+      beneficiaryScope: 'Blok D Wakaf Umat & Zona Pengembangan Selatan',
+      status: 'Aktif',
+    },
+    {
+      id: 'WQF-03',
+      code: 'WQF-HIJAU-03',
+      title: 'Wakaf Sumur Resapan, Irigasi & Penerangan Tenaga Surya',
+      category: 'Infrastruktur Hijau & Air',
+      description:
+        'Pembangunan sistem resapan air hujan ramah lingkungan, tempat wudhu Masjid Al-Ikhlas, dan lampu taman surya untuk ziarah malam.',
+      targetAmountIdr: 220000000,
+      collectedAmountIdr: 186400000,
+      disbursedAmountIdr: 112000000,
+      endowmentHorizonYears: 15,
+      beneficiaryScope: 'Kawasan Masjid Al-Ikhlas & Jalur Utama Pemakaman',
+      status: 'Aktif',
+    },
+    {
+      id: 'WQF-04',
+      code: 'WQF-DHUAFA-04',
+      title: 'Dana Abadi Subsidi Pemulasaran & Kain Kafan Mustahik',
+      category: 'Subsidi Pemulasaran Dhuafa',
+      description:
+        'Penyaluran bantuan penuh biaya memandikan, mengkafani, ambulans jenazah, dan pengurusan pemakaman gratis bagi dhuafa 24 jam.',
+      targetAmountIdr: 180000000,
+      collectedAmountIdr: 182500000,
+      disbursedAmountIdr: 74800000,
+      endowmentHorizonYears: 10,
+      beneficiaryScope: 'Layanan Darurat Dhuafa Jabodetabek',
+      status: 'Tercapai',
+    },
+  ];
+
+  const waqfContributions: WaqfContribution[] = [
+    {
+      id: 'WCF-2026-105',
+      date: '2026-11-19 08:30',
+      programId: 'WQF-01',
+      programTitle: 'Dana Abadi Perawatan Taman & Kebersihan Makam Blok A–D',
+      donorName: 'Keluarga H. Ahmad Subandi',
+      donorType: 'Infaq Pemeliharaan',
+      isAnonymous: false,
+      dedicatedTo: 'Atas nama Alm. H. Ahmad Subandi bin H. Mansur (Blok A-01)',
+      paymentMethod: 'VA Syariah',
+      currencyPaid: 'IDR',
+      amountIdr: 15000000,
+      certificateNo: 'AIW-SIMPI-2026-0105',
+      status: 'TERVERIFIKASI',
+    },
+    {
+      id: 'WCF-2026-104',
+      date: '2026-11-18 14:20',
+      programId: 'WQF-02',
+      programTitle: 'Wakaf Lahan & Perluasan Kavling Umat (Blok D)',
+      donorName: 'Hamba Allah (Komunitas Muslim Singapura)',
+      donorType: 'Wakaf Abadi (Wakif)',
+      isAnonymous: true,
+      dedicatedTo: 'Wakaf Jariyah Umat Global',
+      paymentMethod: 'Kartu Global',
+      currencyPaid: 'SGD',
+      amountIdr: 45000000,
+      certificateNo: 'AIW-SIMPI-2026-0104',
+      status: 'TERVERIFIKASI',
+    },
+    {
+      id: 'WCF-2026-103',
+      date: '2026-11-16 11:05',
+      programId: 'WQF-03',
+      programTitle: 'Wakaf Sumur Resapan, Irigasi & Penerangan Tenaga Surya',
+      donorName: 'Ir. H. Hendra Wijaya & Keluarga',
+      donorType: 'Sedekah Jariyah',
+      isAnonymous: false,
+      dedicatedTo: 'Untuk kelapangan pahala Hj. Nurhayati binti Sulaiman',
+      paymentMethod: 'QRIS',
+      currencyPaid: 'IDR',
+      amountIdr: 12500000,
+      certificateNo: 'AIW-SIMPI-2026-0103',
+      status: 'TERVERIFIKASI',
+    },
+    {
+      id: 'WCF-2026-102',
+      date: '2026-11-12 09:45',
+      programId: 'WQF-04',
+      programTitle: 'Dana Abadi Subsidi Pemulasaran & Kain Kafan Mustahik',
+      donorName: 'Majelis Taklim Raudhah Jakarta',
+      donorType: 'Wakaf Abadi (Wakif)',
+      isAnonymous: false,
+      dedicatedTo: 'Program Subsidi Pemulasaran 24 Jam',
+      paymentMethod: 'Transfer Bank',
+      currencyPaid: 'IDR',
+      amountIdr: 25000000,
+      certificateNo: 'AIW-SIMPI-2026-0102',
+      status: 'TERVERIFIKASI',
+    },
+    {
+      id: 'WCF-2026-101',
+      date: '2026-11-08 16:10',
+      programId: 'WQF-01',
+      programTitle: 'Dana Abadi Perawatan Taman & Kebersihan Makam Blok A–D',
+      donorName: 'Dr. Siti Aminah & Keluarga',
+      donorType: 'Infaq Pemeliharaan',
+      isAnonymous: false,
+      dedicatedTo: 'Pemeliharaan tahunan Blok B-01',
+      paymentMethod: 'QRIS',
+      currencyPaid: 'IDR',
+      amountIdr: 7500000,
+      certificateNo: 'AIW-SIMPI-2026-0101',
+      status: 'TERVERIFIKASI',
+    },
+  ];
+
+  const waqfAllocations: WaqfMaintenanceAllocation[] = [
+    {
+      id: 'WAL-2026-04',
+      date: '2026-11-17',
+      programId: 'WQF-01',
+      programTitle: 'Dana Abadi Perawatan Taman & Kebersihan Makam Blok A–D',
+      zone: 'Blok A–D (Seluruh Area)',
+      activity: 'Pemangkasan rumput berkala, pembersihan saluran drainase & perataan tanah makam',
+      vendorOrTeam: 'Tim Lanskap & Perawatan Lahan SIMPI',
+      amountIdr: 14500000,
+      status: 'Terealisasi',
+    },
+    {
+      id: 'WAL-2026-03',
+      date: '2026-11-14',
+      programId: 'WQF-03',
+      programTitle: 'Wakaf Sumur Resapan, Irigasi & Penerangan Tenaga Surya',
+      zone: 'Jalur Utama & Masjid Al-Ikhlas',
+      activity: 'Instalasi 12 unit lampu jalur tenaga surya & pembersihan bak wudhu Masjid',
+      vendorOrTeam: 'CV Energi Hijau Amanah',
+      amountIdr: 28400000,
+      status: 'Terealisasi',
+    },
+    {
+      id: 'WAL-2026-02',
+      date: '2026-11-10',
+      programId: 'WQF-04',
+      programTitle: 'Dana Abadi Subsidi Pemulasaran & Kain Kafan Mustahik',
+      zone: 'Blok D - Wakaf Umat',
+      activity: 'Subsidi penuh paket pemulasaran & liang lahad untuk jenazah mustahik (Plot D-01)',
+      vendorOrTeam: 'Tim Pemulasaran Ikhwan Al-Ikhlas',
+      amountIdr: 4250000,
+      status: 'Terealisasi',
+    },
+    {
+      id: 'WAL-2026-01',
+      date: '2026-11-24',
+      programId: 'WQF-02',
+      programTitle: 'Wakaf Lahan & Perluasan Kavling Umat (Blok D)',
+      zone: 'Blok D - Wakaf Umat (Sektor Selatan)',
+      activity: 'Pemadatan akses jalan setapak & patok koordinat GIS 12 kavling wakaf baru',
+      vendorOrTeam: 'Tim Survey GIS & Kontraktor Sipil',
+      amountIdr: 36000000,
+      status: 'Dijadwalkan',
+    },
+  ];
+
+  return { waqfPrograms, waqfContributions, waqfAllocations };
 }
 
 export function createSeedSnapshot(): SimpiDataSnapshot {
@@ -648,6 +843,8 @@ export function createSeedSnapshot(): SimpiDataSnapshot {
     },
   ];
 
+  const waqfData = createDefaultWaqfData();
+
   return {
     plots,
     cases,
@@ -661,5 +858,8 @@ export function createSeedSnapshot(): SimpiDataSnapshot {
     apiKeys,
     kpiTargets: createDefaultKpiTargets(),
     reminders: createDefaultReminders(),
+    waqfPrograms: waqfData.waqfPrograms,
+    waqfContributions: waqfData.waqfContributions,
+    waqfAllocations: waqfData.waqfAllocations,
   };
 }

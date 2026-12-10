@@ -12,16 +12,21 @@ import {
 import {
   ApiKeyRecord,
   AuditLogEntry,
+  CurrencyCode,
   FuneralCase,
   Language,
   LayoutDensity,
+  SimpiDataSnapshot,
   SystemUser,
   ThemeMode,
   UserRole,
 } from '../types/simpi';
 import { simpiApi } from '../services/simpiApi';
+import { ComprehensiveAuditExportModal } from './ComprehensiveAuditExportModal';
 
 interface SecurityApiModuleProps {
+  data: SimpiDataSnapshot;
+  currency: CurrencyCode;
   users: SystemUser[];
   auditLogs: AuditLogEntry[];
   apiKeys: ApiKeyRecord[];
@@ -37,9 +42,18 @@ interface SecurityApiModuleProps {
     patch: { twoFactorEnabled?: boolean; biometricEnrolled?: boolean }
   ) => Promise<void>;
   onCreateApiKey: (name: string, scope: string) => Promise<void>;
+  onAuditExport?: (payload: {
+    module: string;
+    format: 'PDF' | 'CSV' | 'EXCEL';
+    reportId: string;
+    recordCount: number;
+    filters: string;
+  }) => void;
 }
 
 export const SecurityApiModule: React.FC<SecurityApiModuleProps> = ({
+  data,
+  currency,
   users,
   auditLogs,
   apiKeys,
@@ -52,8 +66,10 @@ export const SecurityApiModule: React.FC<SecurityApiModuleProps> = ({
   onChangeDensity,
   onToggleUserSecurity,
   onCreateApiKey,
+  onAuditExport,
 }) => {
   const [activeTab, setActiveTab] = useState<'users' | 'verification' | 'api' | 'preferences'>('users');
+  const [auditModalOpen, setAuditModalOpen] = useState(false);
   const [docQuery, setDocQuery] = useState(cases[0]?.documentHash || '');
   const [biometricVerifiedMsg, setBiometricVerifiedMsg] = useState<string | null>(null);
   const [newKeyName, setNewKeyName] = useState('');
@@ -262,10 +278,18 @@ export const SecurityApiModule: React.FC<SecurityApiModuleProps> = ({
           </div>
 
           <div className="lg:col-span-7 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800">
-            <div className="px-5 py-3.5 bg-slate-50/70 dark:bg-slate-800/40">
+            <div className="px-5 py-3.5 bg-slate-50/70 dark:bg-slate-800/40 flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Log Pemantauan Aktivitas Pengguna (Audit Trail)
               </h3>
+              <button
+                type="button"
+                onClick={() => setAuditModalOpen(true)}
+                className="h-8 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>Ekspor Audit PDF & Excel</span>
+              </button>
             </div>
             {auditLogs.map((log) => (
               <div key={log.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
@@ -424,6 +448,13 @@ export const SecurityApiModule: React.FC<SecurityApiModuleProps> = ({
           </div>
         </div>
       )}
+      <ComprehensiveAuditExportModal
+        open={auditModalOpen}
+        onClose={() => setAuditModalOpen(false)}
+        data={data}
+        currency={currency}
+        onAuditExport={onAuditExport}
+      />
     </div>
   );
 };

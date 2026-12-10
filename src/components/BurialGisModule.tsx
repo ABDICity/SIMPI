@@ -13,6 +13,8 @@ import {
   Search,
   Map as MapIcon,
   LayoutGrid,
+  QrCode,
+  Navigation,
 } from 'lucide-react';
 import {
   CemeteryPlot,
@@ -23,16 +25,23 @@ import {
 import {
   buildAuditMetadata,
   downloadCsv,
+  downloadExcelSheet,
   downloadPdfReport,
   formatCurrency,
 } from '../utils/formatters';
 import { ExportMenuButton } from './ExportMenuButton';
 import { LeafletPlotMap } from './LeafletPlotMap';
+import { PlotQrLabelModal } from './PlotQrLabelModal';
+import {
+  CEMETERY_ORIGINS,
+  computeShortestPlotRoute,
+  PlotNavigationRoute,
+} from '../utils/plotNavigation';
 import { simpiApi } from '../services/simpiApi';
 
 interface AuditExportPayload {
   module: string;
-  format: 'PDF' | 'CSV';
+  format: 'PDF' | 'CSV' | 'EXCEL';
   reportId: string;
   recordCount: number;
   filters: string;
@@ -42,6 +51,8 @@ interface BurialGisModuleProps {
   plots: CemeteryPlot[];
   currency: CurrencyCode;
   searchQuery: string;
+  scannedPlotCode?: string | null;
+  onClearScannedPlot?: () => void;
   onReservePlot: (
     plotId: string,
     payload: { familyContact: string; deceasedName: string; paymentMethod: FinancialTransaction['paymentMethod'] }
@@ -60,6 +71,8 @@ export const BurialGisModule: React.FC<BurialGisModuleProps> = ({
   plots,
   currency,
   searchQuery,
+  scannedPlotCode,
+  onClearScannedPlot,
   onReservePlot,
   onAuditExport,
 }) => {
@@ -74,6 +87,11 @@ export const BurialGisModule: React.FC<BurialGisModuleProps> = ({
   const [paymentMethod, setPaymentMethod] = useState<FinancialTransaction['paymentMethod']>('QRIS');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Physical QR Label & Pilgrim Shortest-Path Navigation State
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [qrModalMode, setQrModalMode] = useState<'label' | 'pilgrim'>('label');
+  const [activeRoute, setActiveRoute] = useState<PlotNavigationRoute | null>(null);
+
   // Dukcapil Verification State
   const [nikInput, setNikInput] = useState('3174011905580004');
   const [nikResult, setNikResult] = useState<{
@@ -84,6 +102,25 @@ export const BurialGisModule: React.FC<BurialGisModuleProps> = ({
     message?: string;
   } | null>(null);
   const [nikLoading, setNikLoading] = useState(false);
+
+  React.useEffect(() => {
+    if (!scannedPlotCode) return;
+    const matched = plots.find(
+      (p) => p.code.toLowerCase() === scannedPlotCode.toLowerCase()
+    );
+    if (matched) {
+      setSelectedPlot(matched);
+      setMapViewMode('leaflet');
+      setActiveRoute(
+        computeShortestPlotRoute({
+          origin: CEMETERY_ORIGINS[0],
+          targetPlot: matched,
+        })
+      );
+      setQrModalMode('pilgrim');
+      setQrModalOpen(true);
+    }
+  }, [scannedPlotCode, plots]);
 
   const visibleZones = selectedZone === 'ALL' ? ZONES : [selectedZone];
 
@@ -252,6 +289,46 @@ export const BurialGisModule: React.FC<BurialGisModuleProps> = ({
     });
   };
 
+  const handleExportExcel = () => {
+    const metadata = buildAuditMetadata({
+      moduleCode: 'BRG',
+      moduleName: 'Pemakaman & Pelacakan GIS',
+      reportTitle: 'Laporan Excel Inventarisasi Kavling & Pemakaman GIS SIMPI',
+      appliedFilters,
+      recordCount: filteredPlots.length,
+      currency,
+    });
+
+    downloadExcelSheet(
+      `simpi-laporan-pemakaman-gis-${dateStamp}.xlsx`,
+      'Kavling Makam GIS',
+      ['Kode Kavling', 'Zona GIS', 'Status', 'Koordinat Lat', 'Koordinat Lng', 'Arah Kiblat', 'Dimensi', 'Retribusi Dasar (IDR)', `Retribusi (${currency})`, 'Almarhum / Pemesan', 'Tanggal Makam', 'Kontak Wali'],
+      filteredPlots.map((p) => [
+        p.code,
+        p.zone,
+        getStatusMeta(p.status).label,
+        p.lat,
+        p.lng,
+        `${p.qiblaBearing}°`,
+        p.sizeMeters,
+        p.priceIdr,
+        formatCurrency(p.priceIdr, currency),
+        p.deceasedName || '-',
+        p.burialDate || '-',
+        p.familyContact || '-',
+      ]),
+      metadata
+    );
+
+    onAuditExport?.({
+      module: 'Pemakaman GIS',
+      format: 'EXCEL',
+      reportId: metadata.reportId,
+      recordCount: filteredPlots.length,
+      filters: appliedFilters,
+    });
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
@@ -265,11 +342,24 @@ export const BurialGisModule: React.FC<BurialGisModuleProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 no-print">
+          <button
+            type="button"
+            onClick={() => {
+              setQrModalMode('label');
+              setQrModalOpen(true);
+            }}
+            className="h-9 px-3 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <QrCode className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+            <span>Label QR Kavling</span>
+          </button>
+
           <ExportMenuButton
             label="Export"
             recordCount={filteredPlots.length}
             appliedFilters={appliedFilters}
             onExportPdf={handleExportPdf}
+            onExportExcel={handleExportExcel}
             onExportCsv={handleExportCsv}
           />
 
@@ -392,6 +482,8 @@ export const BurialGisModule: React.FC<BurialGisModuleProps> = ({
               allPlots={plots}
               selectedPlot={currentPlot}
               currency={currency}
+              activeRoute={activeRoute}
+              onClearRoute={() => setActiveRoute(null)}
               onSelectPlot={(plot) => {
                 setSelectedPlot(plot);
                 setShowReserveForm(false);
@@ -560,6 +652,31 @@ export const BurialGisModule: React.FC<BurialGisModuleProps> = ({
                 </div>
               )}
 
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQrModalMode('label');
+                    setQrModalOpen(true);
+                  }}
+                  className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <QrCode className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                  <span>Label QR Fisik</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQrModalMode('pilgrim');
+                    setQrModalOpen(true);
+                  }}
+                  className="h-9 px-3 rounded-lg border border-sky-200 dark:border-sky-800/70 bg-sky-50/70 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-xs font-semibold text-sky-800 dark:text-sky-300 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Navigation className="h-3.5 w-3.5 text-sky-700 dark:text-sky-400" />
+                  <span>Rute Terpendek</span>
+                </button>
+              </div>
+
               {currentPlot.status === PlotStatus.AVAILABLE && !showReserveForm && (
                 <button
                   type="button"
@@ -686,6 +803,23 @@ export const BurialGisModule: React.FC<BurialGisModuleProps> = ({
           </div>
         </div>
       </div>
+
+      <PlotQrLabelModal
+        open={qrModalOpen}
+        onClose={() => {
+          setQrModalOpen(false);
+          onClearScannedPlot?.();
+        }}
+        plot={currentPlot}
+        batchPlots={filteredPlots}
+        batchScopeLabel={selectedZone === 'ALL' ? 'Semua Zona (Blok A–D)' : selectedZone}
+        initialMode={qrModalMode}
+        onShowRouteOnMap={(route) => {
+          setMapViewMode('leaflet');
+          setActiveRoute(route);
+        }}
+        onExported={onAuditExport}
+      />
     </div>
   );
 };

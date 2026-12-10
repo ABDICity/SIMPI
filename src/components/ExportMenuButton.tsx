@@ -6,6 +6,7 @@ interface ExportMenuButtonProps {
   recordCount: number;
   appliedFilters: string;
   onExportPdf: () => void;
+  onExportExcel?: () => void;
   onExportCsv: () => void;
 }
 
@@ -14,6 +15,7 @@ export const ExportMenuButton: React.FC<ExportMenuButtonProps> = ({
   recordCount,
   appliedFilters,
   onExportPdf,
+  onExportExcel,
   onExportCsv,
 }) => {
   const [open, setOpen] = useState(false);
@@ -68,6 +70,28 @@ export const ExportMenuButton: React.FC<ExportMenuButtonProps> = ({
                 </p>
               </div>
             </button>
+
+            {onExportExcel && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onExportExcel();
+                }}
+                className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 flex items-start gap-2.5 transition-colors cursor-pointer"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Unduh Workbook Excel (.xlsx)
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Spreadsheet terstruktur siap olah & audit
+                  </p>
+                </div>
+              </button>
+            )}
 
             <button
               type="button"

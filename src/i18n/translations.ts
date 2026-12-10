@@ -11,7 +11,10 @@ export const TRANSLATIONS: Record<
       funeral: string;
       inventory: string;
       finance: string;
+      waqf: string;
+      takziyah: string;
       directory: string;
+      sdgs: string;
       security: string;
     };
     actions: {
@@ -46,7 +49,10 @@ export const TRANSLATIONS: Record<
       funeral: 'Pemulasaran & Ritual',
       inventory: 'Inventaris',
       finance: 'Keuangan & Pembayaran',
+      waqf: 'Wakaf & Donasi',
+      takziyah: 'AI Takziyah & Khotbah',
       directory: 'Keluarga & Penyedia',
+      sdgs: 'Kerangka SDGs',
       security: 'Pengguna, Keamanan & API',
     },
     actions: {
@@ -80,7 +86,10 @@ export const TRANSLATIONS: Record<
       funeral: 'Funeral & Rituals',
       inventory: 'Inventory',
       finance: 'Finance & Payments',
+      waqf: 'Waqf & Donations',
+      takziyah: 'AI Takziyah & Sermons',
       directory: 'Families & Providers',
+      sdgs: 'SDGs Framework',
       security: 'Users, Security & API',
     },
     actions: {
@@ -114,7 +123,10 @@ export const TRANSLATIONS: Record<
       funeral: 'تجهيز الجنائز والطقوس',
       inventory: 'المخزون والتوريد',
       finance: 'المالية والمدفوعات',
+      waqf: 'الوقف والتبرعات',
+      takziyah: 'مساعد التعزية والخطب',
       directory: 'الأسر ومقدمو الخدمة',
+      sdgs: 'إطار التنمية المستدامة SDGs',
       security: 'المستخدمون والأمان و API',
     },
     actions: {

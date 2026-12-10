@@ -9,7 +9,10 @@ export type NavSection =
   | 'funeral'
   | 'inventory'
   | 'finance'
+  | 'waqf'
+  | 'takziyah'
   | 'directory'
+  | 'sdgs'
   | 'security';
 
 export enum PlotStatus {
@@ -206,6 +209,104 @@ export interface RitualReminder {
   sentAt?: string;
 }
 
+export interface WaqfProgram {
+  id: string;
+  code: string;
+  title: string;
+  category:
+    | 'Pemeliharaan Abadi'
+    | 'Wakaf Lahan Umat'
+    | 'Infrastruktur Hijau & Air'
+    | 'Subsidi Pemulasaran Dhuafa';
+  description: string;
+  targetAmountIdr: number;
+  collectedAmountIdr: number;
+  disbursedAmountIdr: number;
+  endowmentHorizonYears: number;
+  beneficiaryScope: string;
+  status: 'Aktif' | 'Tercapai' | 'Prioritas';
+}
+
+export interface WaqfContribution {
+  id: string;
+  date: string;
+  programId: string;
+  programTitle: string;
+  donorName: string;
+  donorType: 'Wakaf Abadi (Wakif)' | 'Infaq Pemeliharaan' | 'Sedekah Jariyah';
+  isAnonymous: boolean;
+  dedicatedTo?: string;
+  paymentMethod: FinancialTransaction['paymentMethod'];
+  currencyPaid: CurrencyCode;
+  amountIdr: number;
+  certificateNo: string;
+  status: 'TERVERIFIKASI' | 'PROSES';
+}
+
+export interface WaqfMaintenanceAllocation {
+  id: string;
+  date: string;
+  programId: string;
+  programTitle: string;
+  zone: string;
+  activity: string;
+  vendorOrTeam: string;
+  amountIdr: number;
+  status: 'Terealisasi' | 'Dijadwalkan';
+}
+
+export type TakziyahDocumentType =
+  | 'Teks Takziah Resmi'
+  | 'Khotbah & Sambutan Pelepasan'
+  | 'Panduan Taushiyah Keluarga'
+  | 'Pesan Siaran WhatsApp Duka';
+
+export type TakziyahTone =
+  | 'Khidmat & Klasik'
+  | 'Hangat & Menenangkan'
+  | 'Singkat & Padat';
+
+export interface TakziyahRequest {
+  caseId?: string;
+  docType: TakziyahDocumentType;
+  deceasedName: string;
+  gender: 'Laki-laki' | 'Perempuan';
+  age?: number;
+  nextOfKinName: string;
+  nextOfKinRelation?: string;
+  mosqueOrLocation: string;
+  burialSchedule: string;
+  plotCode?: string;
+  tone: TakziyahTone;
+  language: Language;
+  customContext?: string;
+}
+
+export interface TakziyahGeneratedDraft {
+  title: string;
+  openingSalam: string;
+  quranAndHadithRefs: Array<{
+    source: string;
+    quote: string;
+    relevance: string;
+  }>;
+  mainBody: string;
+  familyGuidancePoints: string[];
+  closingPrayer: string;
+  whatsappSummary: string;
+}
+
+export interface TakziyahSavedDraft extends TakziyahGeneratedDraft {
+  id: string;
+  createdAt: string;
+  docType: TakziyahDocumentType;
+  deceasedName: string;
+  nextOfKinName: string;
+  tone: TakziyahTone;
+  language: Language;
+  caseId?: string;
+}
+
 export interface SimpiDataSnapshot {
   plots: CemeteryPlot[];
   cases: FuneralCase[];
@@ -219,4 +320,8 @@ export interface SimpiDataSnapshot {
   apiKeys: ApiKeyRecord[];
   kpiTargets: KpiTargets;
   reminders: RitualReminder[];
+  waqfPrograms: WaqfProgram[];
+  waqfContributions: WaqfContribution[];
+  waqfAllocations: WaqfMaintenanceAllocation[];
+  takziyahDrafts?: TakziyahSavedDraft[];
 }

@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
+import { GoogleGenAI, Type } from '@google/genai';
 import {
   PlotStatus,
   RitualStage,
@@ -16,7 +17,13 @@ import {
   type ChatMessage,
   type KpiTargets,
   type RitualReminder,
+  type WaqfContribution,
+  type WaqfMaintenanceAllocation,
+  type TakziyahGeneratedDraft,
+  type TakziyahRequest,
+  type TakziyahSavedDraft,
 } from './src/types/simpi.ts';
+import { createDefaultWaqfData } from './src/data/seedSnapshot.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -550,6 +557,7 @@ function createSeedData(): SimpiDataSnapshot {
 
   const kpiTargets = createDefaultKpiTargets();
   const reminders = createDefaultReminders();
+  const waqfData = createDefaultWaqfData();
 
   return {
     plots,
@@ -564,6 +572,9 @@ function createSeedData(): SimpiDataSnapshot {
     apiKeys,
     kpiTargets,
     reminders,
+    waqfPrograms: waqfData.waqfPrograms,
+    waqfContributions: waqfData.waqfContributions,
+    waqfAllocations: waqfData.waqfAllocations,
   };
 }
 
@@ -653,6 +664,13 @@ function loadDatabase(): SimpiDataSnapshot {
       }
       if (!parsed.reminders) {
         parsed.reminders = createDefaultReminders();
+        dirty = true;
+      }
+      if (!parsed.waqfPrograms || !parsed.waqfContributions || !parsed.waqfAllocations) {
+        const waqfData = createDefaultWaqfData();
+        parsed.waqfPrograms = parsed.waqfPrograms || waqfData.waqfPrograms;
+        parsed.waqfContributions = parsed.waqfContributions || waqfData.waqfContributions;
+        parsed.waqfAllocations = parsed.waqfAllocations || waqfData.waqfAllocations;
         dirty = true;
       }
       if (dirty) {
@@ -1264,10 +1282,312 @@ async function startServer() {
     return res.json(reminder);
   });
 
+  app.post('/api/v1/waqf/contribute', (req, res) => {
+    const body = req.body as Partial<WaqfContribution> & { donorPhone?: string };
+    const program = db.waqfPrograms.find((p) => p.id === body.programId) || db.waqfPrograms[0];
+    if (!program) return res.status(404).json({ error: 'Program wakaf tidak ditemukan' });
+
+    const amountIdr = Math.max(0, Number(body.amountIdr) || 0);
+    if (amountIdr <= 0) {
+      return res.status(400).json({ error: 'Nominal kontribusi wakaf harus lebih dari nol.' });
+    }
+
+    const id = `WCF-2026-${Math.floor(200 + Math.random() * 799)}`;
+    const certNo = `AIW-SIMPI-2026-${id.slice(-4)}`;
+    const isAnon = Boolean(body.isAnonymous);
+    const displayDonor = isAnon ? 'Hamba Allah (Wakif Anonim)' : body.donorName?.trim() || 'Wakif Dermawan';
+
+    const contribution: WaqfContribution = {
+      id,
+      date: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      programId: program.id,
+      programTitle: program.title,
+      donorName: displayDonor,
+      donorType: body.donorType || 'Wakaf Abadi (Wakif)',
+      isAnonymous: isAnon,
+      dedicatedTo: body.dedicatedTo?.trim() || undefined,
+      paymentMethod: body.paymentMethod || 'VA Syariah',
+      currencyPaid: body.currencyPaid || 'IDR',
+      amountIdr,
+      certificateNo: certNo,
+      status: 'TERVERIFIKASI',
+    };
+
+    db.waqfContributions.unshift(contribution);
+    program.collectedAmountIdr += amountIdr;
+    if (program.collectedAmountIdr >= program.targetAmountIdr) {
+      program.status = 'Tercapai';
+    }
+
+    db.transactions.unshift({
+      id: `TRX-2026-${Math.floor(940 + Math.random() * 59)}`,
+      date: contribution.date,
+      type: 'PEMASUKAN',
+      category: 'Wakaf & Donasi Pemeliharaan',
+      description: `${contribution.donorType} · ${program.code} (${displayDonor})`,
+      referenceId: contribution.id,
+      paymentMethod: contribution.paymentMethod,
+      amountIdr,
+      status: 'TERVERIFIKASI',
+      currencyPaid: contribution.currencyPaid,
+    });
+
+    if (body.donorPhone?.trim()) {
+      db.notifications.unshift({
+        id: `NTF-${Date.now().toString().slice(-4)}`,
+        timestamp: 'Baru saja',
+        channel: 'WhatsApp',
+        recipient: displayDonor,
+        recipientPhone: body.donorPhone.trim(),
+        caseRef: certNo,
+        message: `Jazakumullahu khairan. Akta Ikrar Wakaf/Donasi (${certNo}) untuk ${program.title} sebesar Rp ${amountIdr.toLocaleString('id-ID')} telah terverifikasi.${contribution.dedicatedTo ? ` Niat: ${contribution.dedicatedTo}.` : ''}`,
+        status: 'Terkirim',
+      });
+    }
+
+    addAudit(
+      'Nadia Kusuma, S.E.',
+      'TREASURER',
+      `Verifikasi ${contribution.donorType} ${certNo} (${program.code})`,
+      contribution.id
+    );
+    saveDatabase();
+    return res.status(201).json({ contribution, program });
+  });
+
+  app.post('/api/v1/waqf/allocate', (req, res) => {
+    const body = req.body as Partial<WaqfMaintenanceAllocation>;
+    const program = db.waqfPrograms.find((p) => p.id === body.programId) || db.waqfPrograms[0];
+    if (!program) return res.status(404).json({ error: 'Program wakaf tidak ditemukan' });
+
+    const amountIdr = Math.max(0, Number(body.amountIdr) || 0);
+    if (amountIdr <= 0) {
+      return res.status(400).json({ error: 'Nominal penyaluran harus lebih dari nol.' });
+    }
+
+    const allocation: WaqfMaintenanceAllocation = {
+      id: `WAL-2026-${Math.floor(10 + Math.random() * 89)}`,
+      date: new Date().toISOString().slice(0, 10),
+      programId: program.id,
+      programTitle: program.title,
+      zone: body.zone || 'Blok A–D (Seluruh Area)',
+      activity: body.activity?.trim() || 'Pemeliharaan rutin fasilitas makam jangka panjang',
+      vendorOrTeam: body.vendorOrTeam?.trim() || 'Tim Lanskap & Perawatan Lahan SIMPI',
+      amountIdr,
+      status: body.status || 'Terealisasi',
+    };
+
+    db.waqfAllocations.unshift(allocation);
+    program.disbursedAmountIdr += amountIdr;
+
+    db.transactions.unshift({
+      id: `TRX-2026-${Math.floor(940 + Math.random() * 59)}`,
+      date: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      type: 'PENGELUARAN',
+      category: 'Penyaluran Dana Wakaf Pemeliharaan',
+      description: `${allocation.zone}: ${allocation.activity}`,
+      referenceId: allocation.id,
+      paymentMethod: 'Transfer Bank',
+      amountIdr,
+      status: 'TERVERIFIKASI',
+      currencyPaid: 'IDR',
+    });
+
+    addAudit(
+      'Ir. Ahmad Fauzan, M.M.',
+      'TREASURER',
+      `Penyaluran Dana Wakaf ${program.code} → ${allocation.zone}`,
+      allocation.id
+    );
+    saveDatabase();
+    return res.status(201).json({ allocation, program });
+  });
+
+  app.post('/api/v1/ai/takziyah', async (req, res) => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      return res.status(503).json({
+        error:
+          'Kunci API Gemini (GEMINI_API_KEY) belum dikonfigurasi pada panel Settings > Secrets.',
+      });
+    }
+
+    const body = req.body as Partial<TakziyahRequest>;
+    if (!body.deceasedName?.trim() || !body.docType) {
+      return res.status(400).json({
+        error: 'Nama almarhum/almarhumah dan jenis naskah wajib diisi.',
+      });
+    }
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+
+    const langLabel =
+      body.language === 'en'
+        ? 'English (respectful Islamic terminology)'
+        : body.language === 'ar'
+          ? 'Bahasa Arab Fusha yang fasih dan penuh takzim'
+          : 'Bahasa Indonesia yang santun, fasih, dan penuh keteduhan syariah';
+
+    const genderPronounNote =
+      body.gender === 'Perempuan'
+        ? 'Almarhumah perempuan (gunakan doa/dhamir Arab Allahummaghfirlaha warhamha wa afiha wa fu anha).'
+        : 'Almarhum laki-laki (gunakan doa/dhamir Arab Allahummaghfirlahu warhamhu wa afihi wa fu anhu).';
+
+    const prompt = [
+      `Susun ${body.docType} untuk pengurus masjid / Ustadz pembimbing.`,
+      `Bahasa keluaran: ${langLabel}.`,
+      `Gaya bahasa (tone): ${body.tone || 'Khidmat & Klasik'}.`,
+      `Data Jenazah: ${body.deceasedName.trim()} (${body.gender || 'Laki-laki'}${body.age ? `, usia ${body.age} tahun` : ''}).`,
+      `Keterangan dhamir doa: ${genderPronounNote}`,
+      `Wali / Keluarga Duka: ${body.nextOfKinName?.trim() || 'Keluarga Besar yang Berduka'}${body.nextOfKinRelation ? ` (${body.nextOfKinRelation})` : ''}.`,
+      `Masjid / Lokasi: ${body.mosqueOrLocation?.trim() || 'Masjid Raudhah & Kompleks Pemakaman SIMPI'}.`,
+      `Jadwal Shalat & Pemakaman: ${body.burialSchedule?.trim() || 'Sesuai jadwal takjil pemakaman syariah'}${body.plotCode ? ` · Kavling ${body.plotCode}` : ''}.`,
+      body.customContext?.trim()
+        ? `Konteks tambahan dari pengurus masjid: ${body.customContext.trim()}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'Anda adalah Asisten Cendekia Takziyah & Khotbah Syariah untuk pengurus masjid, modin, dan pembimbing jenazah di platform SIMPI. Tugas Anda menyusun teks takziah, khotbah pelepasan jenazah, panduan taushiyah keluarga duka, dan pesan siaran duka yang penuh empati, menenangkan hati, sederhana (tidak berlebihan/ghuluw), dan berlandaskan dalil Al-Qur’an serta Hadis Shahih yang relevan tentang kesabaran, ketauhidan, kematian, serta bakti anak shalih. Selalu kembalikan JSON valid sesuai skema.',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              title: {
+                type: Type.STRING,
+                description: 'Judul resmi naskah takziah atau khotbah.',
+              },
+              openingSalam: {
+                type: Type.STRING,
+                description:
+                  'Kalimat pembukaan Islami lengkap dengan salam, hamdalah, dan kalimat istirja Inna lillahi wa inna ilaihi rajiun.',
+              },
+              quranAndHadithRefs: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    source: {
+                      type: Type.STRING,
+                      description: 'Nama surat/ayat atau perawi hadis (mis. QS. Al-Baqarah: 155-157, HR. Muslim).',
+                    },
+                    quote: {
+                      type: Type.STRING,
+                      description: 'Kutipan ayat/hadis (teks Arab atau terjemahan otentik).',
+                    },
+                    relevance: {
+                      type: Type.STRING,
+                      description: 'Penjelasan singkat keterkaitannya untuk menguatkan keluarga duka.',
+                    },
+                  },
+                },
+                description: '2 sampai 3 rujukan Al-Qur’an dan Sunnah yang sahih.',
+              },
+              mainBody: {
+                type: Type.STRING,
+                description:
+                  'Isi utama naskah siap baca yang runtut, penuh empati, khidmat, terbagi menjadi beberapa paragraf dengan pemisah baris baru.',
+              },
+              familyGuidancePoints: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description:
+                  '4 sampai 5 poin panduan taushiyah praktis untuk keluarga duka (kesabaran, menyelesaikan amanah/hutang, adab berkabung tanpa meratap, amal jariyah & doa anak shalih).',
+              },
+              closingPrayer: {
+                type: Type.STRING,
+                description:
+                  'Doa penutup khusus jenazah sesuai jenis kelamin almarhum/almarhumah beserta terjemahan dan amin.',
+              },
+              whatsappSummary: {
+                type: Type.STRING,
+                description:
+                  'Ringkasan pesan duka cita dan jadwal shalat/pemakaman yang rapi untuk dibagikan via WhatsApp.',
+              },
+            },
+          },
+        },
+      });
+
+      const rawText = (response.text ?? '').trim();
+      if (!rawText) {
+        return res.status(502).json({
+          error: 'Respons AI kosong. Silakan ulangi pembuatan naskah.',
+        });
+      }
+
+      const parsed = JSON.parse(rawText) as TakziyahGeneratedDraft;
+      const savedDraft: TakziyahSavedDraft = {
+        ...parsed,
+        id: `TAK-${Date.now().toString().slice(-5)}`,
+        createdAt:
+          new Date().toISOString().slice(0, 10) +
+          ' ' +
+          new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) +
+          ' WIB',
+        docType: body.docType,
+        deceasedName: body.deceasedName.trim(),
+        nextOfKinName: body.nextOfKinName?.trim() || 'Keluarga Duka',
+        tone: body.tone || 'Khidmat & Klasik',
+        language: body.language || 'id',
+        caseId: body.caseId,
+      };
+
+      if (!db.takziyahDrafts) db.takziyahDrafts = [];
+      db.takziyahDrafts.unshift(savedDraft);
+      if (db.takziyahDrafts.length > 20) db.takziyahDrafts.pop();
+
+      addAudit(
+        'Asisten AI Takziyah SIMPI',
+        'FUNERAL_OFFICER',
+        `Penyusunan ${savedDraft.docType} (${savedDraft.deceasedName})`,
+        savedDraft.id
+      );
+      saveDatabase();
+      return res.status(201).json({ draft: savedDraft });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID') || msg.includes('403')) {
+        return res.status(403).json({
+          error:
+            'API key Gemini tidak valid atau ditolak. Periksa konfigurasi di panel Settings > Secrets.',
+        });
+      }
+      if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('429')) {
+        return res.status(429).json({
+          error:
+            'Kuota permintaan Gemini sedang penuh. Silakan tunggu beberapa saat lalu coba kembali.',
+        });
+      }
+      if (msg.includes('NOT_FOUND') || msg.includes('404')) {
+        return res.status(404).json({
+          error: 'Model Gemini yang diminta tidak ditemukan atau belum tersedia.',
+        });
+      }
+      return res.status(502).json({
+        error: `Gagal menyusun naskah AI Takziyah: ${msg}`,
+      });
+    }
+  });
+
   app.post('/api/v1/audit/export', (req, res) => {
     const { module, format, reportId, recordCount, filters } = req.body as {
       module?: string;
-      format?: 'PDF' | 'CSV';
+      format?: 'PDF' | 'CSV' | 'EXCEL';
       reportId?: string;
       recordCount?: number;
       filters?: string;
